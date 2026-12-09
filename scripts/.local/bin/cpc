@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# cpc — g++ wrapper for using cached precompiled <bits/stdc++.h>.
+# Usage: exactly like g++, e.g.  cpc -std=c++20 -O2 -Wall a.cpp -o a
+#
+# A PCH is only valid for the same compiler + same codegen flags (-std, -O, -D,
+# -f*, -m*, ...). So we hash those and keep one PCH per combination under
+# ~/.cache/cp-pch/<hash>/. It is (re)built only when it doesn't exist yet,
+# i.e. on first use of a flag set, after a GCC upgrade, or if the system
+# header changes. Every other compile just reuses it.
+#
+#   cpc --clean     remove all cached PCHs
+#   cpc --verbose … print whether the PCH was used (passes -H / -Winvalid-pch)
+
+set -euo pipefail
+
+CXX="${CXX:-g++}"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/cp-pch"
+
+if [[ "${1:-}" == "--clean" ]]; then rm -rf "$CACHE"; echo "cleared $CACHE"; exit 0; fi
+verbose=0
+if [[ "${1:-}" == "--verbose" ]]; then verbose=1; shift; fi
+
+pch_flags=()
+skip_next=0
+for a in "$@"; do
+  if (( skip_next )); then skip_next=0; continue; fi
+  case "$a" in
+    -o|-MF|-MT|-MQ) skip_next=1 ;;
+    -o*|-l*|-L*|-Wl,*|-c|-S|-E|-M*) ;;
+    -W*|-w|-fdiagnostics-*|-pedantic*) ;;
+    -*) pch_flags+=("$a") ;;
+    *) ;;
+  esac
+done
+
+header="$(echo '#include <bits/stdc++.h>' | "$CXX" "${pch_flags[@]}" -x c++ -E -H - 2>&1 >/dev/null \
+          | awk '/bits\/stdc\+\+\.h$/ && !h {h=$2} END {print h}')" || true
+if [[ -z "$header" ]]; then exec "$CXX" "$@"; fi
+
+key="$( { "$CXX" --version | head -1; command -v "$CXX"; stat -c '%Y %s' "$header"; printf '%s\n' "${pch_flags[@]}"; } \
+        | sha1sum)"
+key="${key:0:16}"
+dir="$CACHE/$key"
+gch="$dir/bits/stdc++.h.gch"
+
+if [[ ! -f "$gch" ]]; then
+  mkdir -p "$dir/bits"
+  exec 9>"$dir/.lock"
+  flock 9
+  if [[ ! -f "$gch" ]]; then
+    echo "cpc: building precompiled bits/stdc++.h for [${pch_flags[*]}] (one-time)..." >&2
+    cp "$header" "$dir/bits/stdc++.h"
+    printf '%s\n' "${pch_flags[@]}" > "$dir/flags.txt"
+    "$CXX" "${pch_flags[@]}" -x c++-header "$dir/bits/stdc++.h" -o "$gch.tmp"
+    mv "$gch.tmp" "$gch"
+  fi
+  flock -u 9
+fi
+
+extra=()
+(( verbose )) && extra=(-Winvalid-pch -H)
+exec "$CXX" -I"$dir" "${extra[@]}" "$@"
