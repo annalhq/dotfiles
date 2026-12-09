@@ -1,5 +1,3 @@
--- Servers are configured through LazyVim's nvim-lspconfig spec, which drives
--- mason-lspconfig v2 (`automatic_enable`) and vim.lsp.config/enable.
 return {
   {
     "neovim/nvim-lspconfig",
@@ -11,7 +9,13 @@ return {
           },
         },
         clangd = {
-          cmd = { "clangd", "--background-index" },
+          cmd = {
+            "clangd",
+            "--background-index",
+            "--clang-tidy",
+            "--completion-style=bundled",
+            "--header-insertion=iwyu",
+          },
         },
         lua_ls = {},
         pyright = {},
