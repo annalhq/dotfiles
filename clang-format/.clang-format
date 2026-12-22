@@ -1,0 +1,4 @@
+BasedOnStyle: LLVM
+ColumnLimit: 0
+# Keep one-line macros as written; ColumnLimit: 0 alone still splits multi-statement bodies.
+SkipMacroDefinitionBody: true
