@@ -34,7 +34,7 @@ hl.animation({
     leaf = "workspaces",
     enabled = true,
     speed = 5,
-    bezier = "default",
+    bezier = "default"
 })
 hl.animation({
     leaf = "windowsMove",
